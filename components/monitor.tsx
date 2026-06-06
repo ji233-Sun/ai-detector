@@ -66,42 +66,39 @@ function barClass(c: RecentCheck | null, slowMs: number): string {
   return "bg-emerald-500";
 }
 
+// 前端仅「查看结果」：不触发任何检测。检测由服务端调度器周期执行。
+// 拉取间隔取「检测周期」与 30s 的较小值，及时反映服务端最新数据。
+const POLL_CAP_MS = 30_000;
+
 export function Monitor({ config }: { config: PublicConfig }) {
   const [stats, setStats] = React.useState<Stats | null>(null);
-  const [checking, setChecking] = React.useState(false);
-  const [countdown, setCountdown] = React.useState(Math.round(config.intervalMs / 1000));
   const [refreshKey, setRefreshKey] = React.useState(0);
 
-  const intervalSec = Math.round(config.intervalMs / 1000);
+  const pollMs = Math.min(config.intervalMs, POLL_CAP_MS);
+  const pollSec = Math.round(pollMs / 1000);
+  const [countdown, setCountdown] = React.useState(pollSec);
 
-  // 执行一次检测 + 刷新统计
-  const tick = React.useCallback(async () => {
-    setChecking(true);
-    try {
-      await fetch("/api/check", { method: "POST", cache: "no-store" });
-    } catch {
-      /* 网络错误也照常刷新，后端已记录失败 */
-    }
+  // 仅读取服务端已有结果，绝不触发检测
+  const refresh = React.useCallback(async () => {
     try {
       const res = await fetch("/api/stats", { cache: "no-store" });
       const data = (await res.json()) as Stats;
       setStats(data);
+      setRefreshKey((k) => k + 1);
     } catch {
       /* 保留旧数据 */
     }
-    setChecking(false);
-    setCountdown(intervalSec);
-    setRefreshKey((k) => k + 1);
-  }, [intervalSec]);
+    setCountdown(pollSec);
+  }, [pollSec]);
 
-  // 周期轮询
+  // 周期性拉取展示数据
   React.useEffect(() => {
-    void tick();
-    const id = setInterval(() => void tick(), config.intervalMs);
+    void refresh();
+    const id = setInterval(() => void refresh(), pollMs);
     return () => clearInterval(id);
-  }, [tick, config.intervalMs]);
+  }, [refresh, pollMs]);
 
-  // 倒计时
+  // 倒计时（到下次拉取）
   React.useEffect(() => {
     const id = setInterval(() => setCountdown((c) => (c > 0 ? c - 1 : 0)), 1000);
     return () => clearInterval(id);
@@ -203,7 +200,7 @@ export function Monitor({ config }: { config: PublicConfig }) {
             <span>History ({HISTORY_SLOTS}pts)</span>
             <span className="flex items-center gap-1.5">
               <Clock className="size-3.5" />
-              {checking ? "检测中…" : `下次更新 ${countdown}s`}
+              下次刷新 {countdown}s
             </span>
           </div>
           <div className="mt-3 flex h-12 items-stretch gap-[3px]">

@@ -14,6 +14,8 @@ export interface AppConfig {
   /** 展示用的供应商名称 */
   providerName: string;
   databaseUrl: string;
+  /** 手动/外部 cron 触发检测的密钥；为空则完全禁用 /api/check 外部触发 */
+  checkSecret: string;
 }
 
 /** 对外暴露给前端的安全配置（不含密钥） */
@@ -46,6 +48,7 @@ export function getConfig(): AppConfig {
   const intervalSec = Number(process.env.CHECK_INTERVAL ?? 15) || 15;
   const slowThresholdMs = Number(process.env.SLOW_THRESHOLD_MS ?? 5000) || 5000;
   const databaseUrl = (process.env.DATABASE_URL ?? "").trim();
+  const checkSecret = (process.env.CHECK_SECRET ?? "").trim();
 
   return {
     apiType,
@@ -56,6 +59,7 @@ export function getConfig(): AppConfig {
     slowThresholdMs,
     providerName: deriveProviderName(apiType, baseUrl),
     databaseUrl,
+    checkSecret,
   };
 }
 

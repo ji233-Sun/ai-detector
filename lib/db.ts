@@ -103,6 +103,17 @@ export async function getRecentChecks(limit: number): Promise<RecentCheck[]> {
     .reverse();
 }
 
+/** 最近一次检测的时刻（毫秒），无记录返回 null。用于调度器去重 */
+export async function getLastCheckTime(): Promise<number | null> {
+  const db = getDb();
+  const rows = await db
+    .select({ createdAt: checks.createdAt })
+    .from(checks)
+    .orderBy(desc(checks.createdAt))
+    .limit(1);
+  return rows[0] ? rows[0].createdAt.getTime() : null;
+}
+
 /** 统计指定时间窗口内的成功率 */
 export async function getAvailability(sinceSec: number): Promise<{ total: number; success: number }> {
   const db = getDb();
